@@ -1,0 +1,42 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_20-1b2df6af9601cb110649a47c0ef37a6f5298886e",
+  "solcVersion": "0.8.20",
+  "solcLongVersion": "0.8.20+commit.a1b79de6",
+  "compilerType": "solc",
+  "userSourceNameMap": {
+    "contracts/YieldPool.sol": "project/contracts/YieldPool.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/YieldPool.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\ninterface IERC20 {\n    function transferFrom(address from, address to, uint256 amount) external returns (bool);\n    function transfer(address to, uint256 amount) external returns (bool);\n    function balanceOf(address account) external view returns (uint256);\n}\n\ncontract YieldPool {\n    IERC20 public immutable usdc;\n    uint256 public constant APY_BPS = 480; // 4.8%\n    uint256 public constant SECONDS_PER_YEAR = 365 days;\n\n    mapping(address => uint256) public deposited;\n    mapping(address => uint256) public depositTime;\n\n    event Deposited(address indexed user, uint256 amount);\n    event Withdrawn(address indexed user, uint256 amount, uint256 yield);\n\n    constructor(address _usdc) {\n        usdc = IERC20(_usdc);\n    }\n\n    function deposit(uint256 amount) external {\n        require(amount > 0, \"Amount must be > 0\");\n        _claimYield(msg.sender);\n        usdc.transferFrom(msg.sender, address(this), amount);\n        deposited[msg.sender] += amount;\n        depositTime[msg.sender] = block.timestamp;\n        emit Deposited(msg.sender, amount);\n    }\n\n    function withdraw(uint256 amount) external {\n        require(deposited[msg.sender] >= amount, \"Insufficient balance\");\n        uint256 yield = pendingYield(msg.sender);\n        deposited[msg.sender] -= amount;\n        depositTime[msg.sender] = block.timestamp;\n        usdc.transfer(msg.sender, amount + yield);\n        emit Withdrawn(msg.sender, amount, yield);\n    }\n\n    function pendingYield(address user) public view returns (uint256) {\n        if (deposited[user] == 0) return 0;\n        uint256 elapsed = block.timestamp - depositTime[user];\n        return (deposited[user] * APY_BPS * elapsed) / (10000 * SECONDS_PER_YEAR);\n    }\n\n    function _claimYield(address user) internal {\n        uint256 yield = pendingYield(user);\n        if (yield > 0 && usdc.balanceOf(address(this)) >= yield) {\n            usdc.transfer(user, yield);\n        }\n        depositTime[user] = block.timestamp;\n    }\n}\n"
+      }
+    }
+  }
+}
